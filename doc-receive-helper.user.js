@@ -2,6 +2,8 @@
 // @name         YONSEI 문서접수 도우미
 // @namespace    ysgw-auto-archive
 // @version      2.9
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/doc-receive-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/doc-receive-helper.user.js
 // @description  과접수대기함 문서를 부서별 설정으로 편철등록(전체) 또는 접수결재(체크한 문서만) 처리
 // @match        https://ysgw.yonsei.ac.kr/gw/*
 // @noframes
