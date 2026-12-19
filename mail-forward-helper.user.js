@@ -2,6 +2,8 @@
 // @name         YONSEI 공문 메일발송 도우미
 // @namespace    yonsei-mirae-lighthouse
 // @version      1.6.6
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/mail-forward-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/mail-forward-helper.user.js
 // @description  그룹웨어(비즈박스) 공문 보기 창에서 본문 PDF + 첨부파일을 일괄 다운로드하거나, 연세메일 쓰기 창에 자동 첨부하고 공문 제목을 메일 제목으로 입력합니다. (수신자 입력·발송은 직접)
 // @author       등대
 // @match        https://ysgw.yonsei.ac.kr/ea/*
