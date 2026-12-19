@@ -2,6 +2,8 @@
 // @name         YONSEI 시설수리요청 바로가기 위젯
 // @namespace    yonsei-tools-sooyoung
 // @version      2.2
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/repair-request-widget.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/repair-request-widget.user.js
 // @description  그룹웨어 메인화면에서 시설수리요청(미래캠퍼스)을 드롭다운으로 골라 작성하면, 시설수리요청 시스템(space.yonsei.ac.kr)에 자동으로 채워줍니다. 최종 "저장"은 확인 후 직접 누릅니다.
 // @match        https://ysgw.yonsei.ac.kr/gw/userMain.do*
 // @match        https://space.yonsei.ac.kr/fm/fm.php*
