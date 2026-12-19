@@ -2,6 +2,8 @@
 // @name         연세 SMS 바로가기 위젯 (그룹웨어 메인화면 플로팅)
 // @namespace    ysw-sms-widget
 // @version      1.9.0
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/sms-widget.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/sms-widget.user.js
 // @description  그룹웨어(비즈박스) 메인화면 오른쪽에 플로팅 SMS 발송 위젯을 추가하고, message.yonsei.ac.kr(LG U+ SMS) 로 수신번호/내용을 자동 전달해 전송까지 자동으로 처리합니다.
 // @author       수영
 // @match        https://ysgw.yonsei.ac.kr/gw/userMain.do*
