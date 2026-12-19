@@ -2,6 +2,8 @@
 // @name         연세 결산 도우미
 // @namespace    yonsei-settlement-helper
 // @version      2.7.0
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/settlement-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/settlement-helper.user.js
 // @description  전표통합관리(SAP)에서 전기/후기 결산 전표를 수집 → 엑셀·한글 표지 생성 → 결재문서(G/W) 본문을 순서대로 출력 (+ 법인카드 결산 모드)
 // @match        https://yserp.yonsei.ac.kr:8443/sap/bc/webdynpro/sap/zwfi0501*
 // @match        https://yserp.yonsei.ac.kr:8443/sap/bc/webdynpro/sap/ZWFI0501*
