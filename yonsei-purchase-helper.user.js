@@ -2,6 +2,8 @@
 // @name         YONSEI 구매도우미
 // @namespace    yonsei-dungdae
 // @version      2.3.2
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/yonsei-purchase-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/yonsei-purchase-helper.user.js
 // @description  SAP 구매문서작성 > 품목정보에 엑셀(xlsx/csv) 품목을 한 줄씩 자동 입력하고 [품목추가]를 누릅니다.
 // @match        https://*.yonsei.ac.kr/*
 // @include      /^https?:\/\/[^\/]*yonsei\.ac\.kr(:\d+)?\/.*/
