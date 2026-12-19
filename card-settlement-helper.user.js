@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         법인카드 정산 도우미
 // @namespace    yonsei-mirae-radiology
-// @version      2.8.0
+// @version      2.8.1
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/card-settlement-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/card-settlement-helper.user.js
 // @description  정산 DB 엑셀 기반으로 법인카드 정산(예산·계정사유·실사용자·전표적요)을 추천·자동입력하고, 전표번호로 영수증 첨부양식(hwpx)을 만듭니다 (전표생성은 직접)
