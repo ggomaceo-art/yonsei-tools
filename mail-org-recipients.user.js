@@ -2,6 +2,8 @@
 // @name         YONSEI 메일 즐겨찾는 조직 수신자
 // @namespace    yonsei-mail-org-quick
 // @version      1.2.0
+// @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/mail-org-recipients.user.js
+// @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/mail-org-recipients.user.js
 // @description  연세메일 쓰기 화면에서 주소록 조직도의 자주 쓰는 조직을 버튼 한 번으로 받는 사람/참조/숨은 참조에 넣습니다 (하위 조직·겸직자 포함)
 // @match        https://mail.yonsei.ac.kr/*
 // @grant        none
