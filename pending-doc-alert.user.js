@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YONSEI 미결함
 // @namespace    yonsei-tools
-// @version      0.1.0
+// @version      0.1.1
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @description  겸직 부서별 결재대기 · 진행 중 상신문서를 한 화면에서 확인
@@ -14,7 +14,7 @@
   'use strict';
   if (document.getElementById('_content')) return; // 메인화면에서만 표시
 
-  const KEY_CACHE = 'ypa_cache';   // 마지막 조회 결과
+  const KEY_CACHE = 'ypa_cache2';   // 마지막 조회 결과
   const KEY_ORIGIN = 'ypa_origin'; // 부서를 바꾸기 전 원래 부서
   const KEY_LOCK = 'ypa_lock';     // 다른 탭 동시 실행 방지
   const STALE_DAYS = 3;
@@ -55,6 +55,12 @@
     if (now !== String(dept.deptSeq)) throw new Error('부서 변경 실패: ' + dept.deptName);
   }
 
+  // 상단 프로필의 "…-이름(사번)"에서 내 이름을 읽습니다
+  function myName() {
+    const m = document.body.innerText.match(/-\s*([가-힣]{2,5})\s*\([A-Z]?\d{5,}\)/);
+    return m ? m[1] : null;
+  }
+
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
   async function readDocs(dept) {
@@ -74,10 +80,17 @@
 
     const wait = await postJson('/ea/neos/edoc/eapproval/approvalbox/getApprovalStandingList.do', { ...page, pageSize: 100, take: 100 });
 
+    // 결재완료(008)·회수(005)·삭제(d)·임시저장 문서는 제외
+    const open = rows.filter((r) => !['008', '005', 'd'].includes(String(r.C_DISTATUS)) && !/완료|회수|삭제|임시/.test(String(r.DOCSTSNAME)));
+    // 결재자가 본인인 문서는 아직 다음 결재자에게 넘어가지 않은 것이므로 목록에서 뺍니다
+    const me = myName();
+    const isSelf = (r) => me !== null && String(r.DOCSTSNAME).includes('(' + me + ')');
+
     return {
       verified: rows.length > 0,
-      mine: rows
-        .filter((r) => !['008', 'd'].includes(String(r.C_DISTATUS))) // 결재완료·삭제 제외
+      held: open.filter(isSelf).length,
+      mine: open
+        .filter((r) => !isSelf(r))
         .map((r) => ({ title: r.C_DITITLE, date: r.C_DIWRITEDAY, status: r.DOCSTSNAME })),
       todo: (wait.list || []).map((r) => ({
         title: r.C_DITITLE, date: r.C_DIWRITEDAY, status: r.DOCSTATUS_NM,
@@ -246,6 +259,7 @@
       if (r.error) return body.append(el('div', 'color:#b00020', r.error));
       r.todo.forEach((d) => body.append(item('결재할 문서', d)));
       r.mine.forEach((d) => body.append(item('상신 진행', d)));
+      if (r.held) body.append(el('div', 'color:#999;font-size:12px', `본인 단계에 머문 문서 ${r.held}건은 목록에서 제외`));
       if (!r.todo.length && !r.mine.length) {
         body.append(el('div', 'color:#777', r.verified ? '미결 문서 없음' : '조회 결과 없음 (부서 반영 여부 미확인)'));
       }
