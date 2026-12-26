@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YONSEI 미결함
 // @namespace    yonsei-tools
-// @version      0.2.0
+// @version      0.3.0
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @description  겸직 부서별 미결 문서와 결재선을 한 화면에서 확인하고 바로 열기
@@ -14,9 +14,11 @@
   'use strict';
   if (document.getElementById('_content')) return; // 메인화면에서만 표시
 
-  const KEY_CACHE = 'ypa_cache3';   // 부서별 마지막 조회 결과
+  // 한 PC를 여러 사람이 쓰는 경우를 위해 조회 결과는 사번별로 따로 저장합니다
+  const EMP = (document.body.innerText.match(/\(([A-Z]?\d{5,})\)/) || [])[1] || 'me';
+  const KEY_CACHE = 'ypa_cache3_' + EMP; // 부서별 마지막 조회 결과
   const KEY_NOTE = 'ypa_note';     // 문서를 열려고 부서를 바꾼 뒤 보여줄 안내
-  const KEY_ORIGIN = 'ypa_origin'; // 부서를 바꾸기 전 원래 부서
+  const KEY_ORIGIN = 'ypa_origin_' + EMP; // 부서를 바꾸기 전 원래 부서
   const KEY_LOCK = 'ypa_lock';     // 다른 탭 동시 실행 방지
   const STALE_DAYS = 3;
   let running = false;
@@ -46,12 +48,13 @@
 
   async function currentDept() {
     const html = await (await fetch('/gw/userMain.do', { credentials: 'same-origin', cache: 'no-store' })).text();
-    const m = html.match(/curTr\s*=\s*["']1204["']\s*\+\s*["'](\d+)["']/);
+    const m = html.match(/curTr\s*=\s*["']\d+["']\s*\+\s*["'](\d+)["']/);
     if (!m) throw new Error('현재 부서를 확인할 수 없습니다');
     return m[1];
   }
 
   async function switchDept(dept) {
+    if ((await currentDept()) === String(dept.deptSeq)) return; // 이미 해당 부서
     switchCount++;
     await post('/gw/systemx/changeUserPositionProc.do', { seq: dept.seq });
     const now = await currentDept();
@@ -255,7 +258,7 @@
     button:disabled{opacity:.5;cursor:default}
     .fab{position:fixed;right:24px;bottom:24px;z-index:99998;display:flex;align-items:center;gap:8px;padding:12px 18px;border:2px solid #fff;border-radius:999px;background:#003876;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,30,70,.35)}
     .badge{min-width:22px;padding:1px 7px;border-radius:999px;background:#fff;color:#003876;font-size:12px;font-weight:800;text-align:center}
-    .panel{display:none;position:fixed;right:24px;bottom:84px;z-index:99999;width:480px;max-width:calc(100vw - 32px);max-height:78vh;flex-direction:column;overflow:hidden;background:#f3f5f9;color:#1b2330;border-radius:14px;box-shadow:0 12px 36px rgba(0,30,70,.3);font-size:13px;line-height:1.45;text-align:left}
+    .panel{display:none;position:fixed;right:24px;bottom:84px;z-index:99999;width:480px;max-width:calc(100vw - 32px);height:min(640px,78vh);flex-direction:column;overflow:hidden;background:#f3f5f9;color:#1b2330;border-radius:14px;box-shadow:0 12px 36px rgba(0,30,70,.3);font-size:13px;line-height:1.45;text-align:left}
     .panel.on{display:flex}
     header{background:#003876;color:#fff;padding:14px 16px 12px;border-bottom:3px solid #b8975a}
     header small{display:block;font-size:11px;letter-spacing:.04em;color:#c9d6ea}
@@ -263,36 +266,53 @@
     header h1{flex:1;margin:0;font-size:17px;font-weight:800;color:#fff}
     header button{border:1px solid rgba(255,255,255,.45);border-radius:6px;background:transparent;color:#fff;padding:5px 10px;font-size:12px}
     header button.main{background:#fff;color:#003876;font-weight:800;border-color:#fff}
-    .scroll{overflow:auto;padding:10px 12px 14px}
+    .filters{display:flex;gap:6px;padding:9px 12px;background:#fff;border-bottom:1px solid #dde2ec}
+    .chip{border:1px solid #c5ccd8;border-radius:999px;background:#fff;padding:3px 11px;font-size:12px;font-weight:700;color:#4a5466}
+    .chip.red{color:#c0392b;border-color:#e3b1ab}
+    .chip.on{background:#003876;border-color:#003876;color:#fff}
+    .scroll{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px}
     .note,.warn{display:none;padding:9px 11px;border-radius:8px;margin-bottom:8px;background:#e6eefb;color:#003876}
     .warn{background:#fdecec;color:#a3001f}
     .note button,.warn button{margin-left:6px;border:1px solid currentColor;border-radius:6px;background:#fff;color:inherit;padding:2px 8px;font-size:12px}
     .status{color:#0057b8;font-weight:700;margin:0 2px 6px}
     .status:empty{display:none}
-    .dept{display:flex;align-items:center;gap:7px;margin:12px 2px 6px;font-weight:800;color:#003876;font-size:14px}
+    .dept{display:flex;align-items:center;gap:7px;margin:2px 2px 7px;font-weight:800;color:#003876;font-size:14px}
     .count{padding:0 8px;border-radius:999px;background:#003876;color:#fff;font-size:12px}
     .count.zero{background:#c5ccd8}
     .tag{padding:0 6px;border:1px solid #b8975a;border-radius:4px;color:#7d6330;font-size:11px;font-weight:700}
     .at{margin-left:auto;color:#8a93a3;font-size:11px;font-weight:400}
     .empty{color:#8a93a3;padding:0 2px}
-    .err{color:#a3001f;padding:0 2px}
-    .card{background:#fff;border:1px solid #dde2ec;border-left:4px solid #003876;border-radius:10px;padding:10px 11px;margin-bottom:8px}
+    .err{color:#a3001f;padding:0 2px 6px}
+    .card{background:#fff;border:1px solid #dde2ec;border-left:4px solid #003876;border-radius:9px;margin-bottom:5px}
     .card.mine{border-left-color:#c0392b}
-    .title{display:block;width:100%;padding:0;border:0;background:none;text-align:left;font-size:13.5px;font-weight:700;color:#1b2330}
-    .title:hover{color:#0057b8;text-decoration:underline}
-    .now{margin-top:4px;font-weight:700;color:#0057b8}
-    .mine .now{color:#c0392b}
-    .meta{color:#6b7485;font-size:12px}
-    .meta.old{color:#a3001f}
-    .line{display:flex;gap:4px;margin-top:8px}
+    .sum{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;border:0;background:none;text-align:left;color:#1b2330}
+    .sum:hover{background:#f7f9fd}
+    .txt{flex:1;min-width:0}
+    .title{display:block;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .card.open .title{white-space:normal}
+    .sub{display:block;font-size:11.5px;color:#0057b8;font-weight:700}
+    .mine .sub{color:#c0392b}
+    .days{color:#8a93a3;font-weight:400}
+    .days.old{color:#a3001f;font-weight:700}
+    .dots{display:flex;gap:3px;flex:none}
+    .dot{width:9px;height:9px;border-radius:50%;background:#d5dbe6}
+    .dot.done{background:#003876}
+    .dot.cur{background:#fff;border:2px solid #b8975a}
+    .detail{padding:0 9px 9px}
+    .line{display:flex;gap:4px;margin-top:3px}
     .step{flex:1;min-width:0;border-radius:7px;padding:5px 3px;text-align:center;font-size:11px;background:#f3f5f9;color:#8a93a3;border:1px dashed #c5ccd8}
     .step b{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .step span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .step.done{background:#003876;color:#fff;border:1px solid #003876}
     .step.cur{background:#fff7e3;color:#6d5012;border:2px solid #b8975a}
-    .go{display:block;margin:8px 0 0 auto;border:1px solid #003876;border-radius:6px;background:#fff;color:#003876;padding:4px 10px;font-size:12px;font-weight:700}
+    .from{margin-top:6px;color:#6b7485;font-size:12px}
+    .go{display:block;margin:8px 0 0 auto;border:1px solid #003876;border-radius:6px;background:#fff;color:#003876;padding:4px 12px;font-size:12px;font-weight:700}
     .go:hover{background:#003876;color:#fff}
-    footer{padding:7px 14px;background:#fff;border-top:1px solid #dde2ec;display:flex;align-items:center;color:#8a93a3;font-size:11px}
+    .others{display:flex;flex-wrap:wrap;gap:4px 6px;padding:7px 10px;background:#fff;border-top:1px solid #dde2ec}
+    .others:empty{display:none}
+    .others button{border:0;background:none;color:#4a5466;font-size:12px;padding:2px 4px}
+    .others button:hover{color:#003876;text-decoration:underline}
+    footer{padding:5px 14px;background:#fff;border-top:1px solid #eef0f5;display:flex;align-items:center;color:#8a93a3;font-size:11px}
     footer button{margin-left:auto;border:0;background:none;color:#6b7485;font-size:11px;text-decoration:underline}
   `;
 
@@ -321,6 +341,8 @@
   headRow.append(el('h1', '', '부서별 미결 문서'), updateBtn, closeBtn);
   header.append(el('small', '', '연세대학교 미래캠퍼스 · 전자결재'), headRow);
 
+  const filters = el('div', 'filters');
+  const others = el('div', 'others');
   const scroll = el('div', 'scroll');
   const warning = el('div', 'warn');
   const note = el('div', 'note');
@@ -330,14 +352,17 @@
 
   const footer = el('footer');
   const testBtn = el('button', '', '부서 전환 시험');
-  footer.append(el('span', '', '제목을 누르면 문서가 열립니다'), testBtn);
+  footer.append(el('span', '', '문서를 누르면 결재선이 펼쳐집니다'), testBtn);
 
-  panel.append(header, scroll, footer);
+  panel.append(header, filters, scroll, others, footer);
   root.append(style, panel, fab);
   document.body.append(host);
 
   let depts = [];
   let curId = null;
+  let shownDept = null; // 펼쳐 보고 있는 부서
+  let openKey = null;   // 결재선을 펼친 문서
+  let filter = 'all';   // all | mine | old
 
   fab.onclick = () => { panel.classList.toggle('on'); if (panel.classList.contains('on')) refresh(); };
   closeBtn.onclick = () => panel.classList.remove('on');
@@ -394,32 +419,49 @@
     return Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(m[1], m[2] - 1, m[3])) / 86400000);
   }
 
-  function card(deptSeq, doc) {
-    const me = myName();
+  // 문서 하나의 상태: 지금 누구 차례인지, 내 차례인지, 며칠 지났는지
+  function info(doc, me) {
     const line = doc.line || [];
     const curIdx = line.findIndex((s) => !s.done);
     const cur = line[curIdx];
-    const myTurn = doc.kind === 'todo' || Boolean(cur && me && cur.name === me);
-    const box = el('div', 'card' + (myTurn ? ' mine' : ''));
-
-    const title = el('button', 'title', doc.title);
-    title.onclick = () => openDoc(deptSeq, doc);
-    box.append(title);
-
+    const mine = doc.kind === 'todo' || Boolean(cur && me && cur.name === me);
     let now = doc.status || '';
-    if (myTurn) now = '내 결재 차례';
+    if (mine) now = '내 결재 차례';
     else if (cur) now = `${cur.name} ${cur.pos} 결재 대기`;
-    else if (line.length) now = '모든 결재 완료 · 문서 처리 중';
-    box.append(el('div', 'now', now));
+    else if (line.length) now = '결재 완료 · 문서 처리 중';
+    return { doc, line, curIdx, mine, now, days: daysSince(doc.date) };
+  }
 
-    const days = daysSince(doc.date);
-    const meta = [
-      line.length ? `${line.filter((s) => s.done).length}/${line.length} 단계 완료` : '',
-      doc.from,
-      days === null ? '' : `기안 ${days}일 경과`,
-    ].filter(Boolean).join(' · ');
-    box.append(el('div', 'meta' + (days !== null && days >= STALE_DAYS ? ' old' : ''), meta));
+  const isOld = (x) => x.days !== null && x.days >= STALE_DAYS;
+  const MATCH = { all: () => true, mine: (x) => x.mine, old: isOld };
 
+  function card(deptSeq, x) {
+    const { doc, line, curIdx } = x;
+    const key = deptSeq + ':' + doc.key;
+    const opened = openKey === key;
+    const box = el('div', 'card' + (x.mine ? ' mine' : '') + (opened ? ' open' : ''));
+
+    const sum = el('button', 'sum');
+    sum.setAttribute('aria-expanded', String(opened));
+    const txt = el('span', 'txt');
+    const title = el('span', 'title', doc.title);
+    title.title = doc.title;
+    const sub = el('span', 'sub', x.now);
+    if (x.days !== null) sub.append(el('span', 'days' + (isOld(x) ? ' old' : ''), ` · 기안 ${x.days}일 경과`));
+    txt.append(title, sub);
+    sum.append(txt);
+    if (opened) {
+      sum.append(el('span', 'days', '▲'));
+    } else {
+      const dots = el('span', 'dots');
+      line.forEach((s, i) => dots.append(el('span', 'dot' + (s.done ? ' done' : i === curIdx ? ' cur' : ''))));
+      sum.append(dots);
+    }
+    sum.onclick = () => { openKey = opened ? null : key; render(); };
+    box.append(sum);
+    if (!opened) return box;
+
+    const detail = el('div', 'detail');
     if (line.length) {
       const row = el('div', 'line');
       line.forEach((s, i) => {
@@ -429,44 +471,69 @@
         step.title = `${s.role} ${s.name} ${s.pos} ${s.time}`;
         row.append(step);
       });
-      box.append(row);
+      detail.append(row);
     }
-
-    if (String(deptSeq) !== curId) {
-      const go = el('button', 'go', '이 부서로 전환해서 열기');
-      go.onclick = () => openDoc(deptSeq, doc);
-      box.append(go);
-    }
+    if (doc.from) detail.append(el('div', 'from', '기안: ' + doc.from));
+    const go = el('button', 'go', String(deptSeq) === curId ? '문서 열기' : '이 부서로 전환해서 열기');
+    go.onclick = () => openDoc(deptSeq, doc);
+    detail.append(go);
+    box.append(detail);
     return box;
   }
 
   function render() {
     const cache = load(KEY_CACHE) || {};
-    body.replaceChildren();
-    let total = 0;
-    const ordered = [...depts].sort((a, b) => (String(b.deptSeq) === curId) - (String(a.deptSeq) === curId));
-    ordered.forEach((d) => {
+    const me = myName();
+    const groups = depts.map((d) => {
       const id = String(d.deptSeq);
       const r = cache[id];
-      const docs = (r && r.docs) || [];
-      const listed = docs.filter((x) => x.kind === 'todo').length;
-      const liveTodo = Number(d.eapproval) || 0; // 전환 없이 알 수 있는 '내가 결재할 문서' 수
-      const count = docs.length + Math.max(0, liveTodo - listed);
-      total += count;
-
-      const head = el('div', 'dept');
-      head.append(el('span', '', d.deptName), el('span', 'count' + (count ? '' : ' zero'), r || count ? String(count) : '–'));
-      if (id === curId) head.append(el('span', 'tag', '현재 부서'));
-      if (r) head.append(el('span', 'at', r.at + ' 확인'));
-      body.append(head);
-
-      if (liveTodo > listed) body.append(el('div', 'err', `내가 결재할 문서 ${liveTodo}건 — '전체 업데이트'로 목록을 확인하세요`));
-      if (!r) return body.append(el('div', 'empty', "'전체 업데이트'를 누르면 조회합니다"));
-      if (r.error) return body.append(el('div', 'err', r.error));
-      docs.forEach((doc) => body.append(card(id, doc)));
-      if (!docs.length) body.append(el('div', 'empty', r.verified ? '미결 문서 없음' : '조회 결과 없음 (부서 반영 여부 미확인)'));
+      const all = ((r && r.docs) || []).map((doc) => info(doc, me));
+      // 내 차례를 맨 위로, 그다음은 오래 기다린 순서
+      all.sort((a, b) => (b.mine - a.mine) || ((b.days || 0) - (a.days || 0)));
+      const listed = all.filter((x) => x.doc.kind === 'todo').length;
+      // 전환 없이 알 수 있는 '내가 결재할 문서' 중 아직 목록에 없는 건수
+      const extra = Math.max(0, (Number(d.eapproval) || 0) - listed);
+      return { d, id, r, all, extra };
     });
-    badge.textContent = String(total);
+    const countOf = (g, f) => g.all.filter(MATCH[f]).length + (f === 'old' ? 0 : g.extra);
+    const sum = (f) => groups.reduce((n, g) => n + countOf(g, f), 0);
+
+    badge.textContent = String(sum('all'));
+    filters.replaceChildren(...[['all', '전체', ''], ['mine', '내 차례', ' red'], ['old', STALE_DAYS + '일 이상', '']].map(([f, label, color]) => {
+      const chip = el('button', 'chip' + color + (filter === f ? ' on' : ''), `${label} ${sum(f)}`);
+      chip.onclick = () => { filter = f; render(); };
+      return chip;
+    }));
+
+    body.replaceChildren();
+    others.replaceChildren();
+    const shown = groups.find((g) => g.id === shownDept) || groups.find((g) => g.id === curId) || groups[0];
+    if (!shown) return;
+    const countText = (g) => (g.r || countOf(g, filter) ? String(countOf(g, filter)) : '–');
+
+    const head = el('div', 'dept');
+    head.append(el('span', '', shown.d.deptName), el('span', 'count' + (countOf(shown, filter) ? '' : ' zero'), countText(shown)));
+    if (shown.id === curId) head.append(el('span', 'tag', '현재 부서'));
+    if (shown.r) head.append(el('span', 'at', shown.r.at + ' 확인'));
+    body.append(head);
+
+    if (shown.extra && filter !== 'old') body.append(el('div', 'err', `내가 결재할 문서 ${shown.extra}건 — '전체 업데이트'로 목록을 확인하세요`));
+    if (!shown.r) body.append(el('div', 'empty', "'전체 업데이트'를 누르면 조회합니다"));
+    else if (shown.r.error) body.append(el('div', 'err', shown.r.error));
+    else {
+      const list = shown.all.filter(MATCH[filter]);
+      list.forEach((x) => body.append(card(shown.id, x)));
+      if (!list.length) {
+        body.append(el('div', 'empty', filter !== 'all' ? '해당하는 문서 없음' : shown.r.verified ? '미결 문서 없음' : '조회 결과 없음 (부서 반영 여부 미확인)'));
+      }
+    }
+
+    // 다른 부서는 아래 줄에서 골라 봅니다
+    groups.filter((g) => g !== shown).forEach((g) => {
+      const b = el('button', '', `▶ ${g.d.deptName} ${countText(g)}`);
+      b.onclick = () => { shownDept = g.id; openKey = null; scroll.scrollTop = 0; render(); };
+      others.append(b);
+    });
   }
 
   // 문서를 열려고 부서를 바꾼 직후라면 안내와 돌아가기 버튼을 보여줍니다
