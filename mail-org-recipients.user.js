@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         YONSEI 메일 즐겨찾는 조직 수신자
 // @namespace    yonsei-mail-org-quick
-// @version      1.2.0
+// @version      1.3.0
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/mail-org-recipients.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/mail-org-recipients.user.js
-// @description  연세메일 쓰기 화면에서 주소록 조직도의 자주 쓰는 조직을 버튼 한 번으로 받는 사람/참조/숨은 참조에 넣습니다 (하위 조직·겸직자 포함)
+// @description  연세메일 쓰기 화면에서 주소록 조직도의 자주 쓰는 조직을 버튼 한 번으로 받는 사람/참조/숨은 참조에 넣습니다 (하위 조직·겸직자 포함, 내 주소록의 폴더·그룹 지원)
 // @match        https://mail.yonsei.ac.kr/*
 // @grant        none
 // @run-at       document-idle
@@ -64,7 +64,7 @@
   // 하위 조직 포함(recursive) 구성원 + 즐겨찾기에 직접 붙여둔 추가 인원(겸직자 등)
   // ※ 메일 조직도에는 겸직 정보가 없어서, 겸직자는 '추가 인원'으로 등록해야 함
   async function getMembers(fav) {
-    const base = await getMembersRaw(fav.id);
+    const base = fav.src ? await getBookMembers(fav) : await getMembersRaw(fav.id);
     const seen = new Set();
     return [...base, ...(fav.extra || [])].filter((m) => (seen.has(m.email) ? false : seen.add(m.email)));
   }
@@ -89,6 +89,54 @@
     }
     return all.filter((m) => m.userId).map((m) => ({
       name: m.displayName || m.userId, email: `${m.userId}@${DOMAIN}`.toLowerCase(), org: (m.organizationName || '').replace(/^__NOSOSOK__$/, '소속 없음') }));
+  }
+
+  // ───────── 내 주소록 (개인 폴더 · 그룹). 공용 주소록은 조직도와 겹쳐 제외 ─────────
+  const BOOK = '/api/v2/mail/address-book';
+
+  async function getAllPages(url, what) {
+    const all = [];
+    for (let offset = 0; ; offset += 100) {
+      const j = await apiGet(`${url}${url.includes('?') ? '&' : '?'}offset=${offset}&limit=100`, what);
+      const v = j.value || [];
+      all.push(...v);
+      if (!v.length || all.length >= (j.total ?? 0)) return all;
+    }
+  }
+
+  async function getBooks() {
+    const [folders, groups] = await Promise.all([
+      getAllPages(`${BOOK}/personal/folders`, '내 주소록 폴더'),
+      getAllPages(`${BOOK}/groups`, '내 주소록 그룹'),
+    ]);
+    return [
+      ...folders.map((f) => ({ id: `folder:${f.folderId}`, src: 'folder', refId: f.folderId,
+        name: f.folderName === '__SELFADDRESS__' ? '내 주소록 전체' : f.folderName })),
+      ...groups.filter((g) => g.parentId > 0).map((g) => ({ id: `group:${g.id}`, src: 'group', refId: g.id, name: g.displayName })),
+    ].map((b) => ({ ...b, path: `📒 ${b.src === 'group' ? '그룹' : '폴더'} › ${b.name}` }));
+  }
+
+  // 버튼을 누를 때마다 새로 읽어, 주소록에서 바꾼 내용이 바로 반영됩니다
+  async function getBookMembers(book) {
+    const url = book.src === 'group'
+      ? `${BOOK}/groups/${book.refId}/members?getType=recursive`
+      : `${BOOK}/personal/folders/${book.refId}/contacts`;
+    const rows = await getAllPages(url, '주소록 연락처');
+    const seen = new Set();
+    return rows.map((c) => {
+      const email = (String(c.emailAddress || c.email || '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/) || [''])[0].toLowerCase();
+      return { name: c.name || c.displayName || email.split('@')[0], email, org: c.department || c.companyName || '내 주소록' };
+    }).filter((m) => m.email && !seen.has(m.email) && seen.add(m.email));
+  }
+
+  // 검색창에서 쓰는 개인 연락처 (1분 동안만 재사용)
+  let mine = { at: 0, list: [] };
+  async function getMyContacts() {
+    if (Date.now() - mine.at < 60000) return mine.list;
+    const folders = (await getBooks()).filter((b) => b.src === 'folder');
+    const list = (await Promise.all(folders.map(getBookMembers))).flat();
+    mine = { at: Date.now(), list };
+    return list;
   }
 
   // ───────── 수신자 입력 ─────────
@@ -180,10 +228,10 @@
   #yorgq-toast{position:fixed;right:24px;bottom:24px;z-index:99999;background:#1f2937;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;max-width:460px;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:opacity .3s}
   #yorgq-toast.err{background:#b91c1c}
   #yorgq-modal{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
-  #yorgq-modal .yq-box{background:#fff;border-radius:10px;width:620px;max-height:82vh;display:flex;flex-direction:column;padding:18px 20px;font-size:13px;gap:10px}
+  #yorgq-modal .yq-box{background:#fff;border-radius:10px;width:620px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;padding:18px 20px;font-size:13px;gap:10px}
   #yorgq-modal h3{margin:0;font-size:15px}
   #yorgq-modal input[type=text],#yorgq-modal input[type=number]{border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:13px}
-  #yorgq-modal .yq-list{overflow:auto;border:1px solid #e5e7eb;border-radius:6px;max-height:30vh}
+  #yorgq-modal .yq-list{overflow:auto;border:1px solid #e5e7eb;border-radius:6px;max-height:22vh;min-height:36px}
   #yorgq-modal .yq-row{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid #f3f4f6}
   #yorgq-modal .yq-row:last-child{border-bottom:0}
   #yorgq-modal .yq-row .yq-p{flex:1;color:#111}
@@ -238,8 +286,15 @@
       const my = ++seq;
       panel.style.display = '';
       panel.replaceChildren(el('div', { className: 'yq-c', textContent: '검색 중…' }));
-      let orgs, people;
+      let orgs, people, books = [];
       try { [orgs, people] = await Promise.all([getOrgs(), getPeople()]); } catch (e) { return toast(e.message, true); }
+      // 주소록을 못 읽어도 조직도 검색은 계속 됩니다
+      try {
+        const [b, contacts] = await Promise.all([getBooks(), getMyContacts()]);
+        books = b.filter((x) => words.every((w) => x.path.toLowerCase().includes(w)));
+        const known = new Set(people.map((p) => p.email));
+        people = [...people, ...contacts.filter((c) => !known.has(c.email))];
+      } catch (e) { toast(e.message, true); }
       if (my !== seq) return;
       const depts = orgs.list
         .filter((o) => o.parentId && (o.includeCount ?? 1) > 0 && words.every((w) => o.path.toLowerCase().includes(w)))
@@ -251,6 +306,27 @@
         .slice(0, 30);
       panel.replaceChildren();
       panel.append(el('div', { className: 'yq-c', textContent: '부서 줄 클릭: 부서 전체 · ▸ 펼쳐서 한 명씩 · 사람 클릭: 한 명 · Shift: 참조 · Alt: 숨은 참조' }));
+
+      if (books.length) panel.append(el('div', { className: 'yq-h', textContent: `내 주소록 목록 (${books.length})` }));
+      for (const b of books) {
+        const on = () => getFavs().some((f) => f.id === b.id);
+        const star = el('button', { type: 'button', className: 'yq-tog', textContent: on() ? '★' : '☆', title: '즐겨찾기에 추가/빼기' });
+        const row = el('div', { className: 'yq-row yq-click', title: '클릭하면 목록 전체를 넣습니다' },
+          el('span', { className: 'yq-p', textContent: b.path }), star);
+        row.addEventListener('click', async (e) => {
+          if (e.target === star) return;
+          e.preventDefault(); close();
+          try { await addOrg(b, kindOf(e)); } catch (err) { toast(err.message, true); }
+        });
+        star.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const had = on();
+          setFavs(had ? getFavs().filter((f) => f.id !== b.id) : [...getFavs(), { ...b, alias: '' }]);
+          star.textContent = had ? '☆' : '★';
+          toast(had ? `${b.name}: 즐겨찾기에서 뺐습니다.` : `${b.name}: 즐겨찾기에 추가했습니다.`);
+        });
+        panel.append(row);
+      }
 
       if (depts.length) panel.append(el('div', { className: 'yq-h', textContent: `부서 (${depts.length})` }));
       for (const o of depts) {
@@ -286,7 +362,7 @@
 
       if (persons.length) panel.append(el('div', { className: 'yq-h', textContent: `사람 (${persons.length}${persons.length === 30 ? '+' : ''})` }));
       for (const p of persons) panel.append(personRow(p));
-      if (!depts.length && !persons.length) panel.append(el('div', { className: 'yq-c', textContent: '검색 결과가 없습니다.' }));
+      if (!books.length && !depts.length && !persons.length) panel.append(el('div', { className: 'yq-c', textContent: '검색 결과가 없습니다.' }));
     }
 
     async function fillMembers(o, list) {
@@ -317,14 +393,14 @@
   function renderBar() {
     const bar = document.getElementById('yorgq-favs');
     if (!bar) return;
-    bar.replaceChildren(el('span', { className: 'yq-t', textContent: '⭐ 즐겨찾는 조직' }));
+    bar.replaceChildren(el('span', { className: 'yq-t', textContent: '⭐ 즐겨찾기' }));
     for (const f of getFavs()) {
-      const b = el('button', { type: 'button', textContent: f.alias || f.name,
+      const b = el('button', { type: 'button', textContent: (f.src ? '📒 ' : '') + (f.alias || f.name),
         title: `${f.path || f.name}\n클릭: 받는 사람 · Shift+클릭: 참조 · Alt+클릭: 숨은 참조` });
       b.addEventListener('click', (e) => { e.preventDefault(); addOrg(f, e.altKey ? 'bcc' : e.shiftKey ? 'cc' : 'to'); });
       bar.append(b);
     }
-    const cfg = el('button', { type: 'button', className: 'yq-cfg', textContent: getFavs().length ? '⚙ 관리' : '+ 조직 추가' });
+    const cfg = el('button', { type: 'button', className: 'yq-cfg', textContent: getFavs().length ? '⚙ 관리' : '+ 즐겨찾기 추가' });
     cfg.addEventListener('click', (e) => { e.preventDefault(); openModal(); });
     bar.append(cfg);
   }
@@ -351,6 +427,20 @@
     const confirmN = el('input', { type: 'number', value: opts.confirmOver, min: 0, style: 'width:64px' });
     const exSelf = el('input', { type: 'checkbox', checked: opts.excludeSelf });
 
+    const bookList = el('div', { className: 'yq-list' });
+    let books = null;
+    function drawBooks() {
+      bookList.replaceChildren();
+      if (!books) return bookList.append(el('div', { className: 'yq-row yq-c', textContent: '내 주소록을 불러오는 중…' }));
+      const favIds = new Set(getFavs().map((f) => f.id));
+      for (const b of books) {
+        const add = el('button', { type: 'button', className: favIds.has(b.id) ? '' : 'pri', textContent: favIds.has(b.id) ? '추가됨' : '추가', disabled: favIds.has(b.id) });
+        add.onclick = () => { setFavs([...getFavs(), { ...b, alias: '' }]); drawFavs(); drawBooks(); };
+        bookList.append(el('div', { className: 'yq-row' }, el('span', { className: 'yq-p', textContent: b.path }), add));
+      }
+      if (!books.length) bookList.append(el('div', { className: 'yq-row yq-c', textContent: '저장된 폴더나 그룹이 없습니다.' }));
+    }
+
     const close = () => { save(OPT_KEY, { confirmOver: +confirmN.value || 0, excludeSelf: exSelf.checked }); modal.remove(); renderBar(); };
 
     function drawFavs() {
@@ -365,7 +455,7 @@
         const dn = el('button', { type: 'button', textContent: '↓', disabled: i === favs.length - 1 });
         dn.onclick = () => { const a = getFavs(); [a[i + 1], a[i]] = [a[i], a[i + 1]]; setFavs(a); drawFavs(); };
         const del = el('button', { type: 'button', textContent: '삭제' });
-        del.onclick = () => { const a = getFavs(); a.splice(i, 1); setFavs(a); if (extraFor === f.id) extraFor = null; drawFavs(); drawRes(); drawExtra(); };
+        del.onclick = () => { const a = getFavs(); a.splice(i, 1); setFavs(a); if (extraFor === f.id) extraFor = null; drawFavs(); drawRes(); drawBooks(); drawExtra(); };
         const ex = el('button', { type: 'button', className: extraFor === f.id ? 'pri' : '',
           textContent: `+ 추가 인원 ${(f.extra || []).length}`, title: '조직도에 없는 겸직자 등을 이 조직 버튼에 함께 넣기' });
         ex.onclick = () => { extraFor = extraFor === f.id ? null : f.id; drawFavs(); drawExtra(); };
@@ -434,7 +524,7 @@
 
     const exportBtn = el('button', { type: 'button', textContent: '내보내기' });
     exportBtn.onclick = async () => {
-      const txt = JSON.stringify(getFavs());
+      const txt = JSON.stringify(getFavs().filter((f) => !f.src)); // 개인 주소록 목록은 본인 계정에서만 쓸 수 있어 제외
       try { await navigator.clipboard.writeText(txt); toast('즐겨찾기 목록을 클립보드에 복사했습니다.'); }
       catch { prompt('아래 내용을 복사하세요', txt); }
     };
@@ -455,10 +545,13 @@
 
     const modal = el('div', { id: 'yorgq-modal' },
       el('div', { className: 'yq-box' },
-        el('h3', { textContent: '즐겨찾는 조직 관리' }),
+        el('h3', { textContent: '즐겨찾기 관리' }),
         el('div', { className: 'yq-hint', textContent: '주소록 조직도 기준 · 하위 조직 포함. 조직도에 없는 겸직자는 「+ 추가 인원」으로 붙여두세요. 버튼 클릭: 받는 사람 / Shift: 참조 / Alt: 숨은 참조' }),
         favList,
         extraBox,
+        el('div', { className: 'yq-hint', textContent: '📒 내 주소록의 폴더 · 그룹' }),
+        bookList,
+        el('div', { className: 'yq-hint', textContent: '🏢 조직도에서 찾기' }),
         search,
         resList,
         el('div', { className: 'yq-foot' },
@@ -466,7 +559,8 @@
           el('div', {}, exportBtn, ' ', importBtn, ' ', closeBtn))));
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     document.body.appendChild(modal);
-    drawFavs(); drawRes(); search.focus();
+    drawFavs(); drawBooks(); drawRes(); search.focus();
+    getBooks().then((b) => { books = b; drawBooks(); }).catch((e) => { books = []; drawBooks(); toast(e.message, true); });
     try { orgs = await getOrgs(); drawRes(); } catch (e) { toast(e.message, true); }
   }
 
