@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YONSEI 미결함
 // @namespace    yonsei-tools
-// @version      0.3.0
+// @version      0.4.0
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @description  겸직 부서별 미결 문서와 결재선을 한 화면에서 확인하고 바로 열기
@@ -258,7 +258,7 @@
     button:disabled{opacity:.5;cursor:default}
     .fab{position:fixed;right:24px;bottom:24px;z-index:99998;display:flex;align-items:center;gap:8px;padding:12px 18px;border:2px solid #fff;border-radius:999px;background:#003876;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,30,70,.35)}
     .badge{min-width:22px;padding:1px 7px;border-radius:999px;background:#fff;color:#003876;font-size:12px;font-weight:800;text-align:center}
-    .panel{display:none;position:fixed;right:24px;bottom:84px;z-index:99999;width:480px;max-width:calc(100vw - 32px);height:min(640px,78vh);flex-direction:column;overflow:hidden;background:#f3f5f9;color:#1b2330;border-radius:14px;box-shadow:0 12px 36px rgba(0,30,70,.3);font-size:13px;line-height:1.45;text-align:left}
+    .panel{display:none;position:fixed;right:24px;bottom:84px;z-index:99999;width:480px;max-width:calc(100vw - 32px);max-height:min(760px,calc(100vh - 108px));flex-direction:column;overflow:hidden;background:#f3f5f9;color:#1b2330;border-radius:14px;box-shadow:0 12px 36px rgba(0,30,70,.3);font-size:13px;line-height:1.45;text-align:left}
     .panel.on{display:flex}
     header{background:#003876;color:#fff;padding:14px 16px 12px;border-bottom:3px solid #b8975a}
     header small{display:block;font-size:11px;letter-spacing:.04em;color:#c9d6ea}
@@ -270,13 +270,14 @@
     .chip{border:1px solid #c5ccd8;border-radius:999px;background:#fff;padding:3px 11px;font-size:12px;font-weight:700;color:#4a5466}
     .chip.red{color:#c0392b;border-color:#e3b1ab}
     .chip.on{background:#003876;border-color:#003876;color:#fff}
-    .scroll{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px}
+    .scroll{flex:1 1 auto;min-height:0;overflow:auto;padding:0 10px 8px}
     .note,.warn{display:none;padding:9px 11px;border-radius:8px;margin-bottom:8px;background:#e6eefb;color:#003876}
     .warn{background:#fdecec;color:#a3001f}
     .note button,.warn button{margin-left:6px;border:1px solid currentColor;border-radius:6px;background:#fff;color:inherit;padding:2px 8px;font-size:12px}
     .status{color:#0057b8;font-weight:700;margin:0 2px 6px}
     .status:empty{display:none}
-    .dept{display:flex;align-items:center;gap:7px;margin:2px 2px 7px;font-weight:800;color:#003876;font-size:14px}
+    .dept{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:7px;width:100%;padding:8px 2px 6px;border:0;background:#f3f5f9;text-align:left;font-weight:800;color:#003876;font-size:13.5px}
+    .dept .fold{width:11px;color:#8a93a3;font-size:10px}
     .count{padding:0 8px;border-radius:999px;background:#003876;color:#fff;font-size:12px}
     .count.zero{background:#c5ccd8}
     .tag{padding:0 6px;border:1px solid #b8975a;border-radius:4px;color:#7d6330;font-size:11px;font-weight:700}
@@ -308,10 +309,6 @@
     .from{margin-top:6px;color:#6b7485;font-size:12px}
     .go{display:block;margin:8px 0 0 auto;border:1px solid #003876;border-radius:6px;background:#fff;color:#003876;padding:4px 12px;font-size:12px;font-weight:700}
     .go:hover{background:#003876;color:#fff}
-    .others{display:flex;flex-wrap:wrap;gap:4px 6px;padding:7px 10px;background:#fff;border-top:1px solid #dde2ec}
-    .others:empty{display:none}
-    .others button{border:0;background:none;color:#4a5466;font-size:12px;padding:2px 4px}
-    .others button:hover{color:#003876;text-decoration:underline}
     footer{padding:5px 14px;background:#fff;border-top:1px solid #eef0f5;display:flex;align-items:center;color:#8a93a3;font-size:11px}
     footer button{margin-left:auto;border:0;background:none;color:#6b7485;font-size:11px;text-decoration:underline}
   `;
@@ -342,7 +339,6 @@
   header.append(el('small', '', '연세대학교 미래캠퍼스 · 전자결재'), headRow);
 
   const filters = el('div', 'filters');
-  const others = el('div', 'others');
   const scroll = el('div', 'scroll');
   const warning = el('div', 'warn');
   const note = el('div', 'note');
@@ -354,13 +350,13 @@
   const testBtn = el('button', '', '부서 전환 시험');
   footer.append(el('span', '', '문서를 누르면 결재선이 펼쳐집니다'), testBtn);
 
-  panel.append(header, filters, scroll, others, footer);
+  panel.append(header, filters, scroll, footer);
   root.append(style, panel, fab);
   document.body.append(host);
 
   let depts = [];
   let curId = null;
-  let shownDept = null; // 펼쳐 보고 있는 부서
+  const folded = new Set(); // 접어 둔 부서
   let openKey = null;   // 결재선을 펼친 문서
   let filter = 'all';   // all | mine | old
 
@@ -506,33 +502,37 @@
     }));
 
     body.replaceChildren();
-    others.replaceChildren();
-    const shown = groups.find((g) => g.id === shownDept) || groups.find((g) => g.id === curId) || groups[0];
-    if (!shown) return;
-    const countText = (g) => (g.r || countOf(g, filter) ? String(countOf(g, filter)) : '–');
+    // 모든 부서를 한 목록에 표시: 문서가 있는 부서를 위로, 그중 현재 부서를 먼저
+    const ordered = [...groups].sort((a, b) =>
+      (Boolean(countOf(b, filter)) - Boolean(countOf(a, filter))) || ((b.id === curId) - (a.id === curId)));
+    ordered.forEach((g) => {
+      const list = g.all.filter(MATCH[filter]);
+      const count = countOf(g, filter);
+      const extra = filter !== 'old' ? g.extra : 0;
+      const error = g.r && g.r.error;
+      const hasContent = Boolean(list.length || extra || error);
+      const closed = folded.has(g.id);
 
-    const head = el('div', 'dept');
-    head.append(el('span', '', shown.d.deptName), el('span', 'count' + (countOf(shown, filter) ? '' : ' zero'), countText(shown)));
-    if (shown.id === curId) head.append(el('span', 'tag', '현재 부서'));
-    if (shown.r) head.append(el('span', 'at', shown.r.at + ' 확인'));
-    body.append(head);
+      const head = el('button', 'dept');
+      head.append(
+        el('span', 'fold', hasContent ? (closed ? '▶' : '▼') : ''),
+        el('span', '', g.d.deptName),
+        el('span', 'count' + (count ? '' : ' zero'), g.r || count ? String(count) : '–'),
+      );
+      if (g.id === curId) head.append(el('span', 'tag', '현재 부서'));
+      let right = '';
+      if (!g.r) right = '조회 전';
+      else if (!hasContent) right = filter !== 'all' ? '해당 없음' : g.r.verified ? '미결 없음' : '조회 결과 없음';
+      else right = g.r.at.replace(/^\d{4}\.\s*/, '') + ' 확인';
+      head.append(el('span', 'at', right));
+      head.title = g.r ? g.r.at + ' 확인' : "'전체 업데이트'를 누르면 조회합니다";
+      head.onclick = () => { if (!folded.delete(g.id)) folded.add(g.id); render(); };
+      body.append(head);
+      if (closed || !hasContent) return;
 
-    if (shown.extra && filter !== 'old') body.append(el('div', 'err', `내가 결재할 문서 ${shown.extra}건 — '전체 업데이트'로 목록을 확인하세요`));
-    if (!shown.r) body.append(el('div', 'empty', "'전체 업데이트'를 누르면 조회합니다"));
-    else if (shown.r.error) body.append(el('div', 'err', shown.r.error));
-    else {
-      const list = shown.all.filter(MATCH[filter]);
-      list.forEach((x) => body.append(card(shown.id, x)));
-      if (!list.length) {
-        body.append(el('div', 'empty', filter !== 'all' ? '해당하는 문서 없음' : shown.r.verified ? '미결 문서 없음' : '조회 결과 없음 (부서 반영 여부 미확인)'));
-      }
-    }
-
-    // 다른 부서는 아래 줄에서 골라 봅니다
-    groups.filter((g) => g !== shown).forEach((g) => {
-      const b = el('button', '', `▶ ${g.d.deptName} ${countText(g)}`);
-      b.onclick = () => { shownDept = g.id; openKey = null; scroll.scrollTop = 0; render(); };
-      others.append(b);
+      if (extra) body.append(el('div', 'err', `내가 결재할 문서 ${extra}건 — '전체 업데이트'로 목록을 확인하세요`));
+      if (error) body.append(el('div', 'err', g.r.error));
+      list.forEach((x) => body.append(card(g.id, x)));
     });
   }
 
