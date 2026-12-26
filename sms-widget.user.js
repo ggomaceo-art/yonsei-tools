@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         연세 SMS 바로가기 위젯 (그룹웨어 메인화면 플로팅)
 // @namespace    ysw-sms-widget
-// @version      1.9.0
+// @version      2.0.0
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/sms-widget.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/sms-widget.user.js
 // @description  그룹웨어(비즈박스) 메인화면 오른쪽에 플로팅 SMS 발송 위젯을 추가하고, message.yonsei.ac.kr(LG U+ SMS) 로 수신번호/내용을 자동 전달해 전송까지 자동으로 처리합니다.
@@ -14,6 +14,8 @@
 // @grant        GM_addValueChangeListener
 // @grant        GM_removeValueChangeListener
 // @grant        unsafeWindow
+// @grant        GM_xmlhttpRequest
+// @connect      message.yonsei.ac.kr
 // ==/UserScript==
 
 (function () {
@@ -71,7 +73,12 @@
         font-family: "Malgun Gothic", sans-serif; font-size: 12px; color: #2b2e33;
         display: none;
       }
-      #ysw-sms-panel.open { display: block; }
+      #ysw-sms-panel.open { display: block; overflow-y: auto; }
+      #ysw-sms-panel .ysw-pick button {
+        display:block; width:100%; margin-top:4px; padding:5px 8px; text-align:left; cursor:pointer;
+        border:1px solid ${YONSEI_BLUE}; border-radius:6px; background:#fff; color:${YONSEI_BLUE}; font-size:11.5px;
+      }
+      #ysw-sms-panel .ysw-pick button:hover { background:${YONSEI_BLUE_PALE}; }
       #ysw-sms-panel .ysw-head {
         background: ${YONSEI_BLUE};
         color:#fff;
@@ -146,6 +153,7 @@
           <button type="button" class="ysw-btn ysw-secondary ysw-addressbook">주소록에서 가져오기</button>
           <button type="button" class="ysw-btn ysw-secondary ysw-clear">비우기</button>
         </div>
+        <div class="ysw-pick"></div>
         <label>회신번호 (선택, 비워두면 자동 선택)</label>
         <input type="text" class="ysw-fromnumber" placeholder="01012345678" />
         <label>내용</label>
@@ -198,7 +206,8 @@
       }
       fab.style.top = top + 'px';
       fab.style.left = left + 'px';
-      const panelTop = Math.min(top + 58, window.innerHeight - 340);
+      const panelTop = Math.max(Math.min(top + 58, window.innerHeight - 500), 8);
+      panel.style.maxHeight = (window.innerHeight - panelTop - 8) + 'px';
       const panelLeft = Math.max(Math.min(left - 230, vw - 300), 6);
       panel.style.top = panelTop + 'px';
       panel.style.left = panelLeft + 'px';
@@ -211,7 +220,55 @@
       panel.classList.toggle('open');
     });
     $closeBtn.addEventListener('click', () => panel.classList.remove('open'));
-    $clearBtn.addEventListener('click', () => { $recipients.value = ''; setStatus(''); });
+    $clearBtn.addEventListener('click', () => { $recipients.value = ''; pending = null; $pick.replaceChildren(); setStatus(''); });
+
+    // ───── 미결함의 '결재 요청 문자' 받기 ─────
+    const $pick = panel.querySelector('.ysw-pick');
+    let pending = null;   // 지금 작성 중인 결재 요청 { docKey, name, phone }
+    let requestSeq = 0;   // 연달아 눌렀을 때 늦게 도착한 검색 결과를 버리기 위한 번호
+
+    document.addEventListener('ysw-sms-request', (e) => {
+      let req;
+      try { req = JSON.parse(e.detail); } catch (err) { return; }
+      if (!req || !req.name || !req.message) return;
+      document.dispatchEvent(new CustomEvent('ysw-sms-ack'));
+      panel.classList.add('open');
+      if ($sendBtn.disabled) { setStatus('앞의 문자를 전송 중입니다. 끝난 뒤 다시 눌러주세요.', 'err'); return; }
+
+      const seq = ++requestSeq;
+      // 이전에 남아 있던 받는사람에게 잘못 가지 않도록 먼저 비웁니다
+      $recipients.value = '';
+      $pick.replaceChildren();
+      $content.value = req.message;
+      $content.style.height = '140px'; // 문구 전체가 보이도록
+      updateByteCount();
+      pending = { docKey: req.docKey, name: req.name, phone: '' };
+      setStatus(`주소록에서 ${req.name} ${req.pos || ''} 연락처를 찾는 중…`, 'busy');
+
+      searchAddressBook(req.name).then((people) => {
+        if (seq !== requestSeq) return;
+        if (!people.length) {
+          setStatus(`주소록에서 ${req.name} 님의 번호를 찾지 못했습니다. 받는사람을 직접 입력해 주세요.`, 'err');
+          return;
+        }
+        if (people.length === 1) { choose(people[0]); return; }
+        setStatus(`${req.name} 이름의 번호가 ${people.length}개입니다. 받는 분을 골라주세요.`, 'busy');
+        people.forEach((p) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = `${p.depts.join(', ')} (번호 끝 ${p.phone.slice(-4)})`;
+          b.addEventListener('click', () => choose(p));
+          $pick.appendChild(b);
+        });
+      }).catch((err) => { if (seq === requestSeq) setStatus(err.message, 'err'); });
+
+      function choose(p) {
+        $pick.replaceChildren();
+        $recipients.value = p.phone;
+        pending.phone = p.phone;
+        setStatus(`받는 분: ${req.name} (${p.depts.join(', ')}) · 확인 후 '전송'을 누르세요.`, 'ok');
+      }
+    });
 
     // 회신번호 저장/불러오기 (한번 입력해두면 다음에도 자동으로 채워짐)
     if (typeof GM_getValue === 'function') {
@@ -233,11 +290,12 @@
       GM_addValueChangeListener(RECIPIENTS_KEY, (name, oldVal, newVal) => {
         try {
           const data = JSON.parse(newVal);
-          if (!data || !Array.isArray(data.nums) || !data.nums.length) return;
+          // 저장소에 쌓인 과거 번호 전체(nums)가 아니라 이번에 고른 번호(added)만 넣습니다
+          if (!data || !Array.isArray(data.added) || !data.added.length) return;
           const existing = $recipients.value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
-          const merged = Array.from(new Set([...existing, ...data.nums]));
+          const merged = Array.from(new Set([...existing, ...data.added]));
           $recipients.value = merged.join('\n');
-          const addedCount = Array.isArray(data.added) ? data.added.length : data.nums.length;
+          const addedCount = data.added.length;
           setStatus(`주소록에서 ${addedCount}명을 가져왔습니다. (전화번호 창은 계속 열어두고 더 추가할 수 있어요)`, 'ok');
         } catch (e) { /* noop */ }
       });
@@ -276,6 +334,10 @@
             clearTimeout(timeout);
             $sendBtn.disabled = false;
             if (result.success) {
+              if (pending && pending.phone && recipients.includes(pending.phone)) {
+                document.dispatchEvent(new CustomEvent('ysw-sms-sent', { detail: JSON.stringify({ docKey: pending.docKey, name: pending.name }) }));
+              }
+              pending = null;
               setStatus('전송 완료: ' + (result.note || ''), 'ok');
               $recipients.value = '';
               $content.value = '';
@@ -287,6 +349,68 @@
           if (typeof GM_removeValueChangeListener === 'function') GM_removeValueChangeListener(listenerId);
         });
       }
+    });
+  }
+
+  // =========================================================
+  // 1-1. 문자 사이트 비상연락망에서 이름으로 번호 찾기 (번호는 저장하지 않음)
+  // =========================================================
+  let eucKrTable = null;
+  // 비상연락망은 EUC-KR로 검색해야 해서 한글을 직접 변환합니다
+  function encodeEucKr(text) {
+    if (!eucKrTable) {
+      const dec = new TextDecoder('euc-kr');
+      eucKrTable = new Map();
+      for (let a = 0x81; a <= 0xfe; a++) {
+        for (let b = 0x41; b <= 0xfe; b++) {
+          const ch = dec.decode(new Uint8Array([a, b]));
+          if (ch.length === 1 && ch >= '가' && ch <= '힣' && !eucKrTable.has(ch)) eucKrTable.set(ch, [a, b]);
+        }
+      }
+    }
+    return Array.from(text).map((ch) => (eucKrTable.has(ch)
+      ? eucKrTable.get(ch).map((x) => '%' + x.toString(16).toUpperCase()).join('')
+      : encodeURIComponent(ch))).join('');
+  }
+
+  // 번호가 같은 사람(겸직)은 하나로 묶어 [{ phone, depts }] 로 돌려줍니다
+  function searchAddressBook(name) {
+    return new Promise((resolve, reject) => {
+      const fail = () => reject(new Error('주소록에 연결하지 못했습니다. 받는사람을 직접 입력해 주세요.'));
+      GM_xmlhttpRequest({
+        method: 'POST',
+        url: 'https://message.yonsei.ac.kr/sms/popup_address_proc.jsp',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        data: 'groupcodeHdn=&groupnameHdn=&searchTxt=' + encodeEucKr(name) + '&positionSel=',
+        responseType: 'arraybuffer',
+        timeout: 15000,
+        onerror: fail,
+        ontimeout: fail,
+        onload: (res) => {
+          if (res.status !== 200) { fail(); return; }
+          const html = new TextDecoder('euc-kr').decode(res.response);
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          if (!doc.querySelector('[name="listFrm"]')) {
+            reject(new Error('주소록을 열 수 없습니다. message.yonsei.ac.kr에 로그인한 뒤 다시 눌러주세요.'));
+            return;
+          }
+          const byPhone = new Map();
+          doc.querySelectorAll('input[name="selectedChk"]').forEach((cb) => {
+            const row = cb.closest('tr');
+            if (!row) return;
+            const cells = Array.from(row.querySelectorAll('td')).map((td) => td.textContent.trim());
+            const found = row.querySelector('input[name="nameHdn"]');
+            const tel = row.querySelector('input[name="phoneHdn"]');
+            const who = ((found && found.value) || cells[1] || '').trim();
+            const phone = ((tel && tel.value) || cells[4] || '').replace(/[^0-9]/g, '');
+            if (who !== name || !/^01\d{8,9}$/.test(phone)) return;
+            if (!byPhone.has(phone)) byPhone.set(phone, { phone, depts: [] });
+            const dept = [cells[2], cells[3]].filter(Boolean).join(' ');
+            if (dept) byPhone.get(phone).depts.push(dept);
+          });
+          resolve(Array.from(byPhone.values()));
+        },
+      });
     });
   }
 
