@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YONSEI 미결함
 // @namespace    yonsei-tools
-// @version      0.5.4
+// @version      0.5.5
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @description  겸직 부서별 미결 문서와 결재선을 한 화면에서 확인하고 바로 열기
@@ -259,7 +259,7 @@
     const mineStep = line.find((s) => s.name === me);
     const to = HONORIFIC[cur.pos] || cur.pos || '선생';
     const from = (mineStep && mineStep.pos) || '담당자';
-    return `${to}님,\n안녕하세요.${me ? me + ' ' : ''}${from}입니다.` : ''}\n${deptName} '${doc.title}' 건에 대해 결재 요청드립니다.\n바쁘시겠지만 그룹웨어 확인 및 결재바랍니다.\n\n감사합니다.\n\n- ${me ? me + ' ' : ''}${from} 올림`;
+    return `${to}님,\n안녕하세요.${me ? ` ${me} ${from}입니다.` : ''}\n${deptName} '${doc.title}' 건에 대해 결재 요청드립니다.\n바쁘시겠지만 그룹웨어 확인 및 결재바랍니다.\n\n감사합니다.\n\n- ${me ? me + ' ' : ''}${from} 올림`;
   }
 
   // 같은 문서를 같은 분께 요청한 기록
