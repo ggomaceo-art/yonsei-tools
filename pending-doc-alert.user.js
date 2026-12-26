@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YONSEI 미결함
 // @namespace    yonsei-tools
-// @version      0.4.0
+// @version      0.5.0
 // @updateURL    https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @downloadURL  https://raw.githubusercontent.com/ggomaceo-art/yonsei-tools/main/pending-doc-alert.user.js
 // @description  겸직 부서별 미결 문서와 결재선을 한 화면에서 확인하고 바로 열기
@@ -20,6 +20,7 @@
   const KEY_NOTE = 'ypa_note';     // 문서를 열려고 부서를 바꾼 뒤 보여줄 안내
   const KEY_ORIGIN = 'ypa_origin_' + EMP; // 부서를 바꾸기 전 원래 부서
   const KEY_LOCK = 'ypa_lock';     // 다른 탭 동시 실행 방지
+  const KEY_SMS = 'ypa_sms_' + EMP; // 문서별 마지막 문자 요청 (날짜·받는 분 이름만 저장)
   const STALE_DAYS = 3;
   let running = false;
   let switchCount = 0; // 조회 도중 부서가 바뀌었는지 확인용
@@ -250,6 +251,48 @@
     }
   }
 
+  // ───────── 결재 요청 문자 (SMS 위젯으로 전달) ─────────
+  const HONORIFIC = { '대학장': '학장' }; // 결재선 직위 → 부를 때 쓰는 직함
+
+  function requestText(deptName, doc, line, cur) {
+    const me = myName();
+    const mineStep = line.find((s) => s.name === me);
+    const to = HONORIFIC[cur.pos] || cur.pos || '선생';
+    const from = (mineStep && mineStep.pos) || '담당자';
+    return `${to}님 안녕하세요.\n${deptName} '${doc.title}' 건의 결재 요청드립니다.\n그룹웨어 결재 확인해주시기 바랍니다.\n감사합니다.\n- ${from} 올림`;
+  }
+
+  // 같은 문서를 같은 분께 요청한 기록
+  function requested(doc, cur) {
+    const r = (load(KEY_SMS) || {})[doc.key];
+    return r && cur && r.name === cur.name ? r.at : '';
+  }
+
+  function requestSms(deptName, doc, line, cur) {
+    let answered = false;
+    const onAck = () => { answered = true; };
+    document.addEventListener('ysw-sms-ack', onAck);
+    document.dispatchEvent(new CustomEvent('ysw-sms-request', {
+      detail: JSON.stringify({ docKey: String(doc.key), name: cur.name, pos: cur.pos, message: requestText(deptName, doc, line, cur) }),
+    }));
+    setTimeout(() => {
+      document.removeEventListener('ysw-sms-ack', onAck);
+      if (answered) panel.classList.remove('on'); // SMS 창이 가려지지 않게
+      else message('SMS 위젯이 응답하지 않습니다. SMS 바로가기 위젯 2.0.0 이상을 설치·업데이트한 뒤 새로고침해주세요.');
+    }, 300);
+  }
+
+  document.addEventListener('ysw-sms-sent', (e) => {
+    try {
+      const { docKey, name } = JSON.parse(e.detail);
+      const all = load(KEY_SMS) || {};
+      const d = new Date();
+      all[docKey] = { name, at: `${d.getMonth() + 1}/${d.getDate()}` };
+      save(KEY_SMS, all);
+      render();
+    } catch (err) { /* 기록만 건너뜀 */ }
+  });
+
   // ───────── 화면 ─────────
   const CSS = `
     :host{all:initial}
@@ -309,6 +352,8 @@
     .from{margin-top:6px;color:#6b7485;font-size:12px}
     .go{display:block;margin:8px 0 0 auto;border:1px solid #003876;border-radius:6px;background:#fff;color:#003876;padding:4px 12px;font-size:12px;font-weight:700}
     .go:hover{background:#003876;color:#fff}
+    .acts{display:flex;justify-content:flex-end;gap:6px;margin-top:8px}
+    .acts .go{margin:0}
     footer{padding:5px 14px;background:#fff;border-top:1px solid #eef0f5;display:flex;align-items:center;color:#8a93a3;font-size:11px}
     footer button{margin-left:auto;border:0;background:none;color:#6b7485;font-size:11px;text-decoration:underline}
   `;
@@ -444,6 +489,9 @@
     title.title = doc.title;
     const sub = el('span', 'sub', x.now);
     if (x.days !== null) sub.append(el('span', 'days' + (isOld(x) ? ' old' : ''), ` · 기안 ${x.days}일 경과`));
+    const cur = line[curIdx];
+    const asked = requested(doc, cur);
+    if (asked) sub.append(el('span', 'days', ` · ${asked} 문자 요청`));
     txt.append(title, sub);
     sum.append(txt);
     if (opened) {
@@ -472,7 +520,15 @@
     if (doc.from) detail.append(el('div', 'from', '기안: ' + doc.from));
     const go = el('button', 'go', String(deptSeq) === curId ? '문서 열기' : '이 부서로 전환해서 열기');
     go.onclick = () => openDoc(deptSeq, doc);
-    detail.append(go);
+    const acts = el('div', 'acts');
+    if (cur && !x.mine) {
+      const sms = el('button', 'go', asked ? '문자 다시 요청' : '결재 요청 문자');
+      const deptName = (depts.find((d) => String(d.deptSeq) === String(deptSeq)) || {}).deptName || '';
+      sms.onclick = () => requestSms(deptName, doc, line, cur);
+      acts.append(sms);
+    }
+    acts.append(go);
+    detail.append(acts);
     box.append(detail);
     return box;
   }
